@@ -261,106 +261,6 @@ html, body {
     }
 }
 
-/* ===== RESPONZÍVNY COUNTDOWN ===== */
-.hero-countdown{
-    margin-inline: auto;
-    max-width: 100%;
-    padding: 0.8rem;
-    background: rgba(15,31,56,.35);
-    border: 1px solid rgba(255,255,255,.30);
-    backdrop-filter: blur(10px);
-}
-
-@media (min-width: 640px) {
-    .hero-countdown {
-        max-width: 520px;
-        padding: 1rem 1.1rem;
-    }
-}
-
-.hero-countdown__label{
-    font-size: 0.65rem;
-    font-weight: 900;
-    letter-spacing: .14em;
-    text-transform: uppercase;
-    color: rgba(245,230,211,.9);
-    margin-bottom: .6rem;
-}
-
-@media (min-width: 640px) {
-    .hero-countdown__label {
-        font-size: .72rem;
-        letter-spacing: .18em;
-        margin-bottom: .75rem;
-    }
-}
-
-.hero-countdown__grid{
-    display: grid;
-    grid-template-columns: repeat(4, 1fr);
-    gap: 0.4rem;
-}
-
-@media (min-width: 640px) {
-    .hero-countdown__grid {
-        gap: 0.6rem;
-    }
-}
-
-.hero-countdown__cell{
-    background: rgba(15,31,56,.55);
-    border: 1px solid rgba(255,255,255,.30);
-    padding: 0.5rem 0.3rem;
-}
-
-@media (min-width: 640px) {
-    .hero-countdown__cell {
-        padding: 0.7rem 0.6rem;
-    }
-}
-
-.hero-countdown__num{
-    font-family: 'Caveat', cursive;
-    font-weight: 700;
-    font-size: clamp(1.2rem, 4vw, 2.4rem);
-    line-height: 1;
-    color: #fff;
-    text-align: center;
-}
-
-.hero-countdown__txt{
-    margin-top: .25rem;
-    font-size: 0.55rem;
-    font-weight: 900;
-    letter-spacing: .12em;
-    text-transform: uppercase;
-    color: rgba(255,255,255,.75);
-    text-align: center;
-}
-
-@media (min-width: 640px) {
-    .hero-countdown__txt {
-        margin-top: .35rem;
-        font-size: .62rem;
-        letter-spacing: .14em;
-    }
-}
-
-.hero-countdown__note{
-    margin-top: .5rem;
-    font-size: 0.7rem;
-    font-weight: 700;
-    color: rgba(255,255,255,.70);
-    text-align: center;
-}
-
-@media (min-width: 640px) {
-    .hero-countdown__note {
-        margin-top: .65rem;
-        font-size: .8rem;
-    }
-}
-
 /* Hero pills */
 .hero-pill{
     padding: .5rem .9rem;
@@ -573,23 +473,6 @@ html, body {
         font-size: 18px !important;
     }
 
-    /* Countdown ešte kompaktnejší */
-    .hero-countdown__num {
-        font-size: clamp(1rem, 3.5vw, 1.8rem) !important;
-    }
-
-    .hero-countdown__txt {
-        font-size: 0.5rem !important;
-        letter-spacing: 0.08em !important;
-    }
-
-    .hero-countdown__grid {
-        gap: 0.3rem !important;
-    }
-
-    .hero-countdown__cell {
-        padding: 0.4rem 0.2rem !important;
-    }
 }
 
 /* Logo v navigácii */
@@ -662,17 +545,6 @@ button, .hero-cta-primary, .hero-cta-secondary, .route-switch {
     }
 }
 
-/* Countdown label responzívnejší */
-@media (max-width: 374px) {
-    .hero-countdown__label {
-        font-size: 0.6rem !important;
-        letter-spacing: 0.1em !important;
-    }
-
-    .hero-countdown__txt {
-        font-size: 0.45rem !important;
-    }
-}
 
 /* Folklórne kvety menšie na mobile */
 @media (max-width: 768px) {
