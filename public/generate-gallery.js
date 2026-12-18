@@ -6,7 +6,7 @@ const photosDir = path.join(__dirname, "photos");
 const files = fs.readdirSync(photosDir)
     .filter(file => /\.(jpg|jpeg|png|webp|bmp)$/i.test(file));
 
-const data = "const galleryImages = " + JSON.stringify(
+const data = "window.galleryImages = " + JSON.stringify(
     files.map(file => ({
         src: "photos/" + file,
         title: path.parse(file).name

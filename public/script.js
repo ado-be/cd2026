@@ -1,260 +1,223 @@
 // ========================================
-// KONFIGURÁCIA – GALÉRIA (TU PRIDAJ SVOJE FOTKY)
+// MAPA – Leaflet sa načíta, až keď sa sekcia blíži
 // ========================================
+const ROUTES = { "10k": "export.gpx", "5k": "export2.gpx" };
+const CDN = "https://unpkg.com/";
 
-
-// ========================================
-// KONFIGURÁCIA – MAPY (GPX + Mapy.com linky)
-// ========================================
-const ROUTES = {
-    "10k": {
-        label: "10 km – hlavná trať",
-        gpx: "./export.gpx",
-        openUrl: "https://mapy.com/s/kohogohuma",
-        // color: "#e91e8c"  // ak chceš neskôr odlíšiť farbou
-    },
-    "5k": {
-        label: "5 km – kratšia trať",
-        gpx: "./export2.gpx",
-        openUrl: "https://mapy.com/s/XXXXX", // doplň svoj 5k link
-        // color: "#4a90e2"
-    }
-};
-
-// ========================================
-// DRAWER – menu
-// ========================================
-function initDrawer() {
-    const menuBtn = document.getElementById("menuBtn");
-    const closeBtn = document.getElementById("closeBtn");
-    const overlay = document.getElementById("overlay");
-    const drawer = document.getElementById("drawer");
-
-    if (!menuBtn || !drawer || !overlay) return;
-
-    function openDrawer() {
-        drawer.classList.remove("translate-x-full");
-        overlay.classList.remove("hidden");
-        menuBtn.setAttribute("aria-expanded", "true");
-        document.body.style.overflow = "hidden";
-    }
-
-    function closeDrawer() {
-        drawer.classList.add("translate-x-full");
-        overlay.classList.add("hidden");
-        menuBtn.setAttribute("aria-expanded", "false");
-        document.body.style.overflow = "";
-    }
-
-    menuBtn.addEventListener("click", openDrawer);
-    closeBtn?.addEventListener("click", closeDrawer);
-    overlay.addEventListener("click", closeDrawer);
-
-    document.querySelectorAll(".drawerLink").forEach(a => {
-        a.addEventListener("click", closeDrawer);
-    });
-
-    window.addEventListener("keydown", (e) => {
-        if (e.key === "Escape") closeDrawer();
+function loadAsset(tag, path, integrity) {
+    return new Promise((resolve, reject) => {
+        const el = document.createElement(tag);
+        el.integrity = integrity;
+        el.crossOrigin = "anonymous";
+        el.referrerPolicy = "no-referrer";
+        el.onload = resolve;
+        el.onerror = () => reject(new Error(`Nenačítané: ${path}`));
+        if (tag === "link") {
+            el.rel = "stylesheet";
+            el.href = CDN + path;
+        } else {
+            el.src = CDN + path;
+        }
+        document.head.append(el);
     });
 }
 
-// ========================================
-// REVEAL – animácia pri scrollovaní
-// ========================================
-function initReveal() {
-    const reveals = document.querySelectorAll(".reveal");
-    if (!reveals.length) return;
+function initRouteMap() {
+    const el = document.getElementById("leafletMap");
+    if (!el) return;
 
-    const revealObserver = new IntersectionObserver((entries) => {
-        entries.forEach(entry => {
-            if (entry.isIntersecting) {
-                entry.target.classList.add("active");
-                revealObserver.unobserve(entry.target);
+    const buttons = [...document.querySelectorAll("[data-route]")];
+    let selected = "10k";
+    let draw = null;
+
+    const fail = err => {
+        console.error(err);
+        el.textContent = "Mapu sa nepodarilo načítať. Skúste obnoviť stránku.";
+    };
+
+    buttons.forEach(btn => btn.addEventListener("click", () => {
+        selected = btn.dataset.route;
+        buttons.forEach(b => b.setAttribute("aria-pressed", String(b === btn)));
+        const gpxLink = document.getElementById("gpxLink");
+        gpxLink.href = ROUTES[selected];
+        gpxLink.download = `cilejkarska-desina-${selected === "10k" ? 10 : 5}km.gpx`;
+        draw?.().catch(fail);
+    }));
+
+    // Karta disciplíny v úvode rovno vyberie svoju trať
+    document.querySelectorAll("[data-pick]").forEach(card => card.addEventListener("click", () => {
+        buttons.find(b => b.dataset.route === card.dataset.pick)?.click();
+    }));
+
+    async function start() {
+        await Promise.all([
+            loadAsset("link", "leaflet@1.9.4/dist/leaflet.css", "sha384-sHL9NAb7lN7rfvG5lfHpm643Xkcjzp4jFvuavGOndn6pjVqS6ny56CAt3nsEVT4H"),
+            loadAsset("script", "leaflet@1.9.4/dist/leaflet.js", "sha384-cxOPjt7s7Iz04uaHJceBmS+qpjv2JkIHNVcuOrM+YHwZOmJGBXI00mdUXEq65HTH")
+        ]);
+
+        const map = L.map(el, { scrollWheelZoom: false, zoomControl: false });
+        L.control.zoom({ zoomInTitle: "Priblížiť", zoomOutTitle: "Oddialiť" }).addTo(map);
+        L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+            maxZoom: 19,
+            attribution: "&copy; OpenStreetMap contributors"
+        }).addTo(map);
+        const layer = L.layerGroup().addTo(map);
+
+        draw = async () => {
+            const key = selected;
+            const response = await fetch(ROUTES[key]);
+            if (!response.ok) throw new Error(`GPX ${response.status}`);
+            const gpx = new DOMParser().parseFromString(await response.text(), "application/xml");
+            if (key !== selected) return; // medzitým kliknutá druhá trať
+
+            const points = [...gpx.querySelectorAll("trkpt, rtept")]
+                .map(p => [Number(p.getAttribute("lat")), Number(p.getAttribute("lon"))]);
+            const line = L.polyline(points, { color: "#1d4fd8", weight: 5, lineCap: "round" });
+            const pin = L.divIcon({ className: "route-pin", html: "Š", iconSize: [44, 44] });
+
+            layer.clearLayers();
+            layer.addLayer(line);
+            layer.addLayer(L.marker(points[0], { icon: pin, alt: "Štart a cieľ" }).bindPopup("Štart a cieľ"));
+            map.fitBounds(line.getBounds(), { padding: [24, 24], animate: false });
+            // trať sa po výbere "prebehne" od štartu do cieľa
+            if (!matchMedia("(prefers-reduced-motion: reduce)").matches) {
+                const path = line.getElement();
+                const length = path.getTotalLength();
+                path.animate(
+                    { strokeDasharray: [`0 ${length}`, `${length} ${length}`] },
+                    { duration: 1400, easing: "cubic-bezier(.4, 0, .2, 1)" }
+                );
             }
-        });
-    }, { threshold: 0.1, rootMargin: "0px 0px -50px 0px" });
+        };
+        await draw();
+    }
 
-    reveals.forEach(el => revealObserver.observe(el));
+    new IntersectionObserver((entries, observer) => {
+        if (!entries.some(e => e.isIntersecting)) return;
+        observer.disconnect();
+        start().catch(fail);
+    }, { rootMargin: "600px" }).observe(el);
 }
 
 // ========================================
-// GALÉRIA + LIGHTBOX
+// GALÉRIA + PREHLIADAČ
 // ========================================
+// last = posledné číslo fotky (IMG_xxxx), ktoré ešte patrí do skupiny
+const GROUPS = [
+    { id: "deti", title: "Detské behy", last: 7455 },
+    { id: "trat", title: "Na trati 5 a 10 km", last: 7737 },
+    { id: "ciel", title: "V cieli", last: Infinity }
+];
+
 function initGallery() {
     const gallery = document.getElementById("gallery");
-    if (!gallery) return;
-
     const photos = window.galleryImages;
-
-    if (!Array.isArray(photos) || photos.length === 0) {
-        return;
-    }
-
-    gallery.innerHTML = "";
-
-    photos.forEach((image, index) => {
-        const figure = document.createElement("figure");
-        figure.className = "tile";
-
-        figure.innerHTML = `
-            <img src="${image.src}" alt="${image.title}" loading="lazy">
-            <figcaption class="caption">
-                <span>${image.title}</span>
-                <a href="${image.src}" download onclick="event.stopPropagation()">Stiahnuť</a>
-            </figcaption>
-        `;
-
-        figure.addEventListener("click", () => openLightbox(index));
-        gallery.appendChild(figure);
-    });
+    if (!gallery || !Array.isArray(photos) || !photos.length) return;
 
     const lightbox = document.getElementById("lightbox");
     const lbImg = document.getElementById("lbImg");
-    const lbClose = document.getElementById("lbClose");
-    const lbPrev = document.getElementById("lbPrev");
-    const lbNext = document.getElementById("lbNext");
-
+    const lbCount = document.getElementById("lbCount");
+    const lbDownload = document.getElementById("lbDownload");
+    const jump = document.getElementById("galleryJump");
     let current = 0;
 
-    function openLightbox(index) {
-        current = index;
+    function show(index) {
+        current = (index + photos.length) % photos.length;
         lbImg.src = photos[current].src;
-        lightbox.setAttribute("aria-hidden", "false");
-        document.body.style.overflow = "hidden";
+        lbImg.alt = `Fotka ${current + 1} z behu`;
+        lbCount.textContent = `${current + 1} z ${photos.length}`;
+        lbDownload.href = photos[current].src;
     }
 
-    function closeLightbox() {
-        lightbox.setAttribute("aria-hidden", "true");
-        document.body.style.overflow = "";
+    function groupOf(photo) {
+        const number = Number(photo.title.match(/\d+/)?.[0] ?? Infinity);
+        return GROUPS.find(g => number <= g.last);
     }
 
-    function nextImage() {
-        current = (current + 1) % photos.length;
-        lbImg.src = photos[current].src;
+    function createTile(photo, index) {
+        const tile = document.createElement("button");
+        tile.type = "button";
+        tile.className = "tile";
+        const img = document.createElement("img");
+        img.loading = "lazy"; // musí byť pred src
+        img.alt = `Zväčšiť fotku ${index + 1}`;
+        img.src = photo.src;
+        tile.append(img);
+        tile.addEventListener("click", () => {
+            show(index);
+            lightbox.showModal();
+        });
+        return tile;
     }
 
-    function prevImage() {
-        current = (current - 1 + photos.length) % photos.length;
-        lbImg.src = photos[current].src;
+    const parts = [];
+    for (const group of GROUPS) {
+        const tiles = photos.flatMap((photo, index) => groupOf(photo) === group ? [createTile(photo, index)] : []);
+        if (!tiles.length) continue;
+
+        const link = document.createElement("a");
+        link.className = "link";
+        link.href = `#${group.id}`;
+        link.textContent = group.title;
+        jump.append(link);
+
+        const heading = document.createElement("h2");
+        heading.id = group.id;
+        heading.textContent = group.title;
+        const grid = document.createElement("div");
+        grid.className = "gallery__grid";
+        grid.dataset.group = group.id;
+        grid.append(...tiles);
+        parts.push(heading, grid);
     }
+    gallery.replaceChildren(...parts);
 
-    lbClose.onclick = closeLightbox;
-    lbNext.onclick = nextImage;
-    lbPrev.onclick = prevImage;
-
-    lightbox.addEventListener("click", (e) => {
-        if (e.target === lightbox) closeLightbox();
+    document.getElementById("lbClose").addEventListener("click", () => lightbox.close());
+    document.getElementById("lbNext").addEventListener("click", () => show(current + 1));
+    document.getElementById("lbPrev").addEventListener("click", () => show(current - 1));
+    lightbox.addEventListener("click", e => {
+        if (e.target.id === "lbStage") lightbox.close();
+    });
+    lightbox.addEventListener("keydown", e => {
+        if (e.key === "ArrowRight") show(current + 1);
+        if (e.key === "ArrowLeft") show(current - 1);
     });
 
-    document.addEventListener("keydown", (e) => {
-        if (lightbox.getAttribute("aria-hidden") !== "false") return;
-
-        if (e.key === "Escape") closeLightbox();
-        if (e.key === "ArrowRight") nextImage();
-        if (e.key === "ArrowLeft") prevImage();
+    // Na dotykovom displeji sa fotky prepínajú potiahnutím
+    const stage = document.getElementById("lbStage");
+    let startX = null;
+    stage.addEventListener("pointerdown", e => {
+        startX = e.pointerType === "touch" && e.isPrimary ? e.clientX : null;
     });
+    stage.addEventListener("pointercancel", () => { startX = null; });
+    stage.addEventListener("pointerup", e => {
+        if (startX === null) return;
+        const moved = e.clientX - startX;
+        startX = null;
+        if (Math.abs(moved) > 48) show(current + (moved < 0 ? 1 : -1));
+    });
+
+    // Odkaz z úvodu: gallery.html#IMG_7472 otvorí danú fotku
+    const linked = photos.findIndex(p => p.title === location.hash.slice(1));
+    if (linked >= 0) {
+        show(linked);
+        lightbox.showModal();
+    }
 }
 
-// ========================================
-// LEAFLET MAPA – prepínanie 10k/5k
-// ========================================
-function initRouteMap() {
-    const el = document.getElementById("leafletMap");
-    if (!el || !window.L || !window.L.GPX) return;
-
-    const btn10k = document.getElementById("btn10k");
-    const btn5k = document.getElementById("btn5k");
-    const title = document.getElementById("routeTitle");
-    const openLink = document.getElementById("routeOpenLink");
-    const openText = document.getElementById("routeOpenText");
-
-    const map = L.map("leafletMap", { scrollWheelZoom: false, tap: true });
-
-    // stabilnejší tile provider
-    L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
-        maxZoom: 19,
-        attribution: "&copy; OpenStreetMap contributors"
-    }).addTo(map);
-
-    let currentGpxLayer = null;
-    let startMarker = null;
-    let endMarker = null;
-
-    function clearMarkers() {
-        if (startMarker) { map.removeLayer(startMarker); startMarker = null; }
-        if (endMarker) { map.removeLayer(endMarker); endMarker = null; }
-    }
-
-    function setActive(key) {
-        btn10k?.classList.toggle("route-switch--active", key === "10k");
-        btn5k?.classList.toggle("route-switch--active", key === "5k");
-    }
-
-    function loadRoute(key) {
-        const cfg = ROUTES[key];
-        if (!cfg) return;
-
-        setActive(key);
-
-        if (title) title.textContent = cfg.label;
-        if (openLink) openLink.href = cfg.openUrl || "#";
-        if (openText) openText.textContent = key === "10k" ? "Otvoriť 10 km trasu" : "Otvoriť 5 km trasu";
-
-        if (currentGpxLayer) {
-            map.removeLayer(currentGpxLayer);
-            currentGpxLayer = null;
+// V menu je podčiarknutá sekcia, ktorá je práve na obrazovke
+function initNavCurrent() {
+    const links = [...document.querySelectorAll('.nav__link[href^="#"]')];
+    const observer = new IntersectionObserver(entries => {
+        for (const entry of entries) {
+            const link = links.find(l => l.hash === `#${entry.target.id}`);
+            if (entry.isIntersecting) link.setAttribute("aria-current", "true");
+            else link.removeAttribute("aria-current");
         }
-        clearMarkers();
-
-        const trackStyle = {
-            color: cfg.color || "#e91e8c",
-            weight: 6,
-            opacity: 0.95,
-            lineCap: "round"
-        };
-
-        currentGpxLayer = new L.GPX(cfg.gpx, {
-            async: true,
-            polyline_options: trackStyle,
-            marker_options: { startIconUrl: null, endIconUrl: null, shadowUrl: null }
-        })
-            .on("loaded", (e) => {
-                map.fitBounds(e.target.getBounds(), { padding: [20, 20] });
-                setTimeout(() => map.invalidateSize(), 150);
-
-                const layers = e.target.getLayers();
-                const poly = layers.find(l => l instanceof L.Polyline);
-                if (!poly) return;
-
-                const latlngs = poly.getLatLngs();
-                const start = latlngs[0];
-                const end = latlngs[latlngs.length - 1];
-
-                const startIcon = L.divIcon({ className: "route-pin route-pin--start", html: "S", iconSize: [30, 30] });
-                const endIcon = L.divIcon({ className: "route-pin route-pin--end", html: "C", iconSize: [30, 30] });
-
-                startMarker = L.marker(start, { icon: startIcon }).addTo(map).bindPopup("Štart");
-                endMarker = L.marker(end, { icon: endIcon }).addTo(map).bindPopup("Cieľ");
-            })
-            .on("error", (err) => {
-                console.error("GPX load error:", cfg.gpx, err);
-            })
-            .addTo(map);
-    }
-
-    btn10k?.addEventListener("click", () => loadRoute("10k"));
-    btn5k?.addEventListener("click", () => loadRoute("5k"));
-
-    loadRoute("10k");
+    }, { rootMargin: "-45% 0px -54% 0px" });
+    links.forEach(l => observer.observe(document.querySelector(l.hash)));
 }
 
-// ========================================
-// HLAVNÝ ŠTART
-// ========================================
-document.addEventListener("DOMContentLoaded", () => {
-    initDrawer();
-    initReveal();
-    initGallery();
-    initRouteMap();
-});
+initRouteMap();
+initGallery();
+initNavCurrent();
